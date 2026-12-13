@@ -16,6 +16,78 @@
 > 于是"从 main 装到的"和"tag v0.1.0"是两份不同内容却同名同版本，谁也没法从版本号
 > 判断自己装的是哪一份。详见下方「早期的快照标签」。
 
+## [0.4.0] - 2026-12-13
+
+**适配 DSH `0.3.0-rc.1`（桌面端）。顺带修掉了一直没解决的"预览图不显示"。**
+
+这一版**没有新增能力**，改的是与 DSH 的契约。之所以用 major 位：它依赖的
+DSH 契约变了，装到 `0.2.x` 的 DSH 上这一版**装不上**。
+
+### 根因一：版本门 —— 插件根本没被加载
+
+DSH 拒绝装载声明了不兼容版本的插件。本插件的 `peerDependencies` 全部锁在
+`^0.2.0-rc.2`，而运行版本是 `0.3.0-rc.1`，于是：
+
+```
+incompatible-version: dsh-ark 0.3.7
+  要求 @deepseek-ai/dsh-tools ^0.2.0-rc.2 … runtimeVersion 0.3.0-rc.1
+```
+
+结果是**整个 bundle 被跳过**：工具不注册、设置页不出现，界面上只表现为"插件不在"。
+
+**修法**：加 `engines.dsh: "^0.3.0-rc.1"`（DSH 有它时**以它为准**，
+peer 范围不再参与判定），并把 dsh 系 peer 同步升到 `^0.3.0-rc.1`
+（否则声明与实际支持不符，只是把问题藏起来）。
+
+### 根因二：预览路由 —— 新版默认要求认证（这正是"预览图不显示"）
+
+`webServer.register` 的路由从 DSH `0.2.2-rc.2` 起**默认 `auth: 'required'`**。
+而预览地址是被浏览器当**子资源**加载的（`<img src>` / `<video src>`），
+这类请求**不可能**带认证头 —— 于是路由拒绝它，**图永远显示不出来**。
+旧版 DSH 默认公开，所以当时是好的：这解释了"升级前正常、升级后不显示"。
+
+**修法**：路由显式声明 `auth: 'anonymous'`。
+
+**安全上不放松**：插件自己那层判定原样保留 —— 回环 socket、合法 Host、
+非 `cross-site`、可验证的 `Origin`；产物 id 是不可猜的随机 UUID，只存在于内存登记表。
+匿名在这里的含义就是"不需要登录凭据的静态资产"，与 DSH 对 credential-free
+assets 的定位一致，且 Connection 的来源校验对匿名路由同样生效。
+
+**已实测**（对运行中的 0.3.0-rc.1）：
+
+| 请求 | 结果 | 含义 |
+|---|---|---|
+| 普通请求 | `404 not found` | 路由已注册、**匿名准入通过**、插件 handler 执行了 |
+| `Host` 改外域 | `403` | 插件自己的校验仍生效 |
+| `Sec-Fetch-Site: cross-site` | `403` | 同上 |
+| `Origin` 与 `Host` 不同源 | `403` | 同上 |
+
+### 根因三：`connection.requestRejection` 已被移除
+
+同一个 DSH 升级删掉了 `Connection.requestRejection`（改为 `admit` /
+`authentication` 机制）。插件原本"若宿主提供就委托它"地调用了它 ——
+因为带了 `typeof === 'function'` 守卫，**没有崩**，但那是一段永远不执行的死代码。
+已移除，并注明准入现在由 `auth` 声明负责。
+
+### 没改的部分（核对过，无需改）
+
+- `defineTool()`、`ctx.tools.register`、`ctx.slots.register(options, component)`：
+  签名未变。
+- 客户端 `ctx.configForms.get(entryId)`：**仍然存在**（`dsh-client-ui-settings`
+  提供；chat / conversation / settings-general / documentpreview 等官方 UI
+  插件都还在 inject 它）。新版另提供了 "页面把 `form` 直接传给 slot" 的写法，
+  但旧 API 未废弃，故**不改客户端**，避免无谓重构。
+- `z.boolean().volatile()` 与 `volatileForm`：仍在，能力开关机制不变。
+- `cordis 4.2.0` / `schemastery 3.20.0`：满足既有的 `^4.0.4` / `^3.18.4`。
+
+### 验证
+
+- 测试 **276 → 277** 全绿；新增一条断言"预览路由必须声明 `auth: 'anonymous'`"，
+  并做变异验证（删掉 `auth` → 测试变红并指出"新版默认 required，子资源请求没有凭据"）。
+- 真机：重新组合（无需重启）后 `Config.listConfigs` 从 **0 条 → `include:dsh-ark`**，
+  证明 bundle 已被接受、`apply()` 执行到底；上表的 4 组请求进一步证明预览链路通了。
+- 已知未验证：设置页在浏览器里的实际渲染（本次无浏览器控制）。
+
 ## [0.3.7] - 2026-10-12
 
 **调整输出末尾的顺序；并留下一条明确的"未解决"记录。**

@@ -471,6 +471,35 @@ test('tools 缺失时（未组合工具注册表的 profile）不报错', () => 
   assert.equal(host.tools.size, 0)
 })
 
+/**
+ * ⚠️ 回归：预览路由**必须**声明 `auth: 'anonymous'`。
+ *
+ * DSH 从 `0.2.2-rc.2` 起让 `webServer.register` 的路由默认 `auth: 'required'`。
+ * 而预览地址是被浏览器当**子资源**加载的（`<img src>` / `<video src>`），
+ * 这类请求不带认证头 —— 于是路由返回 401/503，**预览图永远不显示**。
+ *
+ * 这条断言之所以必须存在：`auth` 缺失是**静默**的（路由照常注册、
+ * 页面照常渲染，只是图出不来），在本项目里它已经真实地让预览坏过一整轮。
+ */
+test('⚠️ 回归：预览路由声明 auth=anonymous（否则 <img> 拿不到图）', () => {
+  const registered = []
+  const host = createHost({
+    config: {},
+    services: { webServer: { register: (r) => (registered.push(r), () => {}) } },
+    builtins: ['tools', 'webServer'],
+  })
+  plugin.apply(host.root, {})
+  const route = registered.find((r) => r.path === '/dsh-ark/asset')
+  assert.ok(route, '未注册产物预览路由')
+  assert.equal(
+    route.auth,
+    'anonymous',
+    '预览路由必须声明 auth:anonymous —— DSH 新版默认 required，子资源请求没有凭据，图会显示不出来',
+  )
+  // 不能是 deny：那会让路由永远不可达。
+  assert.notEqual(route.auth, 'deny')
+})
+
 test('产物预览路由：跨站与伪造 Host 一律 403（fail-closed）', async () => {
   const registered = []
   const host = createHost({
