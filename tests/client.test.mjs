@@ -335,9 +335,14 @@ test('client.js：形状合法、导出 apply/inject、只 require 白名单 ext
     `require 的 external 与预期不一致（多出来的必须补进 dsh.client.inject）：${[...new Set(required)].join(', ')}`,
   )
   // 服务依赖必须覆盖 apply 里的实际用法，否则真实环境里 apply 会因为 ctx.remote 未就绪而抛错。
-  for (const service of ['slots', 'locale', 'remote', 'remote.credentials']) {
+  for (const service of ['slots', 'locale', 'remote', 'remote:credentials', 'configForms']) {
     assert.ok(exports.inject.includes(service), `inject 缺少服务 ${service}`)
   }
+  assert.equal(
+    exports.inject.includes('remote.credentials'),
+    false,
+    'Cordis 关联服务键已改为 remote:credentials；旧点号写法只是过渡兼容，不能继续使用',
+  )
 })
 
 test('client.js：注册进 plugins.bundle.config，key 为包名（第三方不得占用 official 座位）', async () => {

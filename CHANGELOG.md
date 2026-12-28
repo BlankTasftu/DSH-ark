@@ -16,6 +16,95 @@
 > 于是"从 main 装到的"和"tag v0.1.0"是两份不同内容却同名同版本，谁也没法从版本号
 > 判断自己装的是哪一份。详见下方「早期的快照标签」。
 
+## [0.5.0] - 2026-12-28
+
+**适配 DSH `0.4.0-rc.1`（桌面端）：迁移 Cordis 关联服务键，并对齐版本门。**
+
+### DSH 0.4 契约迁移
+
+- **版本门**：`engines.dsh` 从 `^0.3.0-rc.2` 升到 `^0.4.0-rc.1`，全部
+  `@deepseek-ai/dsh-*` peer 同步为 `^0.4.0-rc.1`；`@deepseek-ai/cordis` peer
+  从 `^4.0.4` 升到 `^4.3.0`，以匹配使用冒号关联服务键的 Cordis。当前 DSH 的
+  Node `^24.22.3 || >=26.13.1` 与 React `^19.3.1` 范围保持不变。
+- **关联服务键**：按升级指南 `v0.4.0-alpha.1/cordis-associate-colon`，客户端
+  `inject` 从旧的 `'remote.credentials'` 改为 `'remote:credentials'`；属性调用仍是
+  `ctx.remote.credentials.describe/set` 与 `ctx.remote.$on(...)`。旧点号写法在
+  0.4 中仅是过渡兼容，本版不再依赖。
+- **契约复核**：已检查 `v0.3.0-rc.2` 到 `v0.4.0-alpha.3` 的升级指南，并对照当前
+  安装的 `0.4.0-rc.1` 包源码确认：`defineTool()` / `ctx.tools.register(definition)`、
+  `settings.configure({ auto: false }, fiber)`、客户端 `ctx.configForms.get(entryId)`、
+  `ctx.slots.register(...)`、`plugins.bundle.config` 槽位、本地化注册与
+  `webServer.register({ ..., auth: 'anonymous' })` 的现有用法仍成立。
+- **回归**：`tests/client.test.mjs` 锁定新服务键；`tests/compat.test.mjs` 增加
+  `inject` 声明扫描，防止已经弃用的点号关联服务键回流。
+
+### 验证
+
+- 单测 **279 → 280** 全绿。
+- 在当前运行的 DSH `0.4.0-rc.1` 上通过 `plugin_manager` 重新启用 desktop profile
+  的 `dsh-ark`（仍为 `link:D:/DeepSeekSpace/DSH-ark`）：`set_bundle` 返回
+  `stage: enable`、`application: applied`。`list_bundles` 中为 `0.5.0`、
+  `enabled: true`，不再有 `incompatible-version`；`list_plugins` 中
+  `include:dsh-ark` 为 `enabled: true` / `fiberPhase: active`。
+- `Config.listConfigs` 返回 `include:dsh-ark`（`status: schema`）；Client
+  `plugins.bundle.config` 中 key `dsh-ark` 为 `active: true`。在桌面端实际打开插件
+  详情页，两把密钥均显示「已配置」，保存按钮与 7 个能力开关正常渲染。
+- 在详情页把「凭据自检工具」切到关再切回开：profile patch 先写入
+  `credentialStatus: false`，再恢复为与升级前逐行一致；`rebuildCount` 从 1 变 3，
+  并记录 `loader/volatile-update([["capabilities","credentialStatus"]])`。
+  原有 `video: false`、`speech: false` 配置保留。
+- `ark_credential_status` 实调成功：凭据服务已挂载、两套凭据均已配置，工具注册表
+  与开关状态一致。
+- 对当前 Web 地址实测 `/dsh-ark/asset`：普通请求返回 `404 not found`（匿名准入通过
+  并进入 handler），`Sec-Fetch-Site: cross-site`、伪造 `Host` 与不同源 `Origin`
+  均返回 `403`。
+- 未发起计费的图像/视频/语音生成请求；真实产物预览链路的收费调用未包含在本轮验证内。
+
+## [0.4.1] - 2026-12-16
+
+**对齐 DSH `0.3.0-rc.2`（桌面端）的兼容性与运行时声明。**
+
+`0.4.0` 已处理 rc.1 的代码契约（预览路由显式 `auth: 'anonymous'`、移除
+`Connection.requestRejection` 依赖），本版把剩余的声明与宿主实际版本对齐，
+以便当前 DSH 接受并实际运行 `0.4.1`：
+
+- **DSH 版本门**：`engines.dsh` 从 `^0.3.0-rc.1` 收紧到 `^0.3.0-rc.2`，全部
+  `@deepseek-ai/dsh-*` peer 同步为 `^0.3.0-rc.2`；版本号 `0.4.0` → `0.4.1`。
+- **Node 运行时**：DSH 0.2.3-alpha.1 起要求 `^24.22.3 || >=26.13.1`，本插件
+  `engines.node` 从 `>=22.19.0` 同步到同一范围。当前桌面端实跑 Node `24.22.3`。
+- **React 运行时**：DSH 0.2.3-alpha.2 起客户端只提供 React 19；`react` peer 从
+  `^18.2.0 || ^19.0.0` 更新为 `^19.3.1`。客户端代码只使用
+  `useEffect` / `useSyncExternalStore` 与 `react/jsx-runtime`，不依赖 React 18 已移除 API。
+- **清单回归**：新增 `tests/compat.test.mjs`，锁定 DSH 版本门、DSH 系 peer、Node
+  与 React 范围，防止再次出现"代码已适配，但清单还停在旧版本线"导致整包被跳过。
+
+### 当前 DSH 契约复核
+
+- `0.3.0-rc.2` 的升级指南只包含 CUA 原生构建清理，不触及本插件使用的表面。
+- 对照当前安装的 `0.3.0-rc.2` 包源码确认：`defineTool()` / `ctx.tools.register(definition)`、
+  `ctx.webServer.register({ ..., auth: 'anonymous' })`、客户端 `ctx.configForms.get(entryId)`、
+  `ctx.slots.register(options, component)`、`ctx.remote` 与 `ctx.locale` 仍按现有方式工作。
+
+### 验证
+
+- 单测 **277 → 279** 全绿（新增 2 条清单基线断言）。
+- 通过 `plugin_manager` 将 desktop profile 的 `dsh-ark` 从 GitHub `0.3.7` 换为本地
+  `link:D:/DeepSeekSpace/DSH-ark` 的 `0.4.1`；安装结果 `stage: enable`、
+  `application: applied`。`list_bundles` 中 `enabled: true`、无 `incompatible-version`；
+  `list_plugins` 中 `include:dsh-ark` 为 `enabled: true` / `fiberPhase: active`。
+- `Config.listConfigs` 返回 `include:dsh-ark`（`status: schema`）；Client
+  `plugins.bundle.config` 中出现 key `dsh-ark` 且 `active: true`。在桌面端实际打开插件详情页，
+  两把密钥输入框、状态标记、保存按钮与 7 个能力开关均正常渲染。
+- 在详情页把「凭据自检工具」切到关：`ark_credential_status` 从当前工具表消失，
+  profile patch 写入 `credentialStatus: false`；再切回开：工具立即恢复，
+  `rebuildCount` 从 1 变 3，并记录 `loader/volatile-update([["capabilities","credentialStatus"]])`。
+  测试后 `cordis.patch.yml` 与升级前逐行一致，原有 `video: false`、`speech: false` 保留。
+- `ark_credential_status` 实调成功：凭据服务已挂载、两套凭据均已配置，当前注册工具与
+  能力开关状态一致。
+- 对当前 Web 地址实测 `/dsh-ark/asset`：普通请求得到 `404 not found`（匿名准入通过并进入
+  handler），`Sec-Fetch-Site: cross-site` 与伪造 `Host` 均为 `403`。
+- 未发起计费的图像/视频/语音生成请求；真实产物预览链路的收费调用未包含在本轮验证内。
+
 ## [0.4.0] - 2026-12-13
 
 **适配 DSH `0.3.0-rc.1`（桌面端）。顺带修掉了一直没解决的"预览图不显示"。**

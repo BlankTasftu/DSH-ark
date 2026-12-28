@@ -130,7 +130,7 @@ dsh plugin --profile <profile名> install https://github.com/BlankTasftu/DSH-ark
 ```sh
 git clone https://github.com/BlankTasftu/DSH-ark.git
 cd DSH-ark
-npm test          # 262 个用例，不需要网络也不需要密钥
+npm test          # 280 个用例，不需要网络也不需要密钥
 ```
 
 本地开发时也可以用绝对路径安装：`dsh plugin --profile <name> add <绝对路径>`。
@@ -145,8 +145,8 @@ dsh plugin --profile <profile名> remove dsh-ark
 
 ### 环境要求
 
-- **DSH ≥ 0.2.0-rc.2**（`package.json` 的 `peerDependencies` 绑定了该版本线）
-- **Node ≥ 22.19.0**
+- **DSH ≥ 0.4.0-rc.1**（由 `package.json` 的 `engines.dsh` 决定）
+- **Node `^24.22.3 || >=26.13.1`**（当前 DSH 的运行时要求）
 - 无需任何运行时依赖：插件只用 Node 内置能力 + DSH 宿主已有的 peer 包
 ---
 
@@ -280,7 +280,7 @@ Origin 与 Host 不同源、缺 Host —— 一律 403。它只按登记表里�
 ```sh
 cd "<工作区>"
 
-# 全量单测（233 个用例，零网络请求、零计费）
+# 全量单测（280 个用例，零网络请求、零计费）
 npm test
 
 # 只读探测真实端点（不计费）
